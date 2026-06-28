@@ -1,287 +1,181 @@
-# Superpowers
+# Superpowers（本地增强版 · superpowers-local）
 
-Superpowers is a complete software development methodology for your coding agents, built on top of a set of composable skills and some initial instructions that make sure your agent uses them.
+这是 [Superpowers](https://github.com/obra/superpowers) 的一个 fork。在原版「一整套可组合技能 + 自动触发引导，让编码 agent 按软件工程方法论工作」的基础上，**新增了一套浏览器验证闭环**：开发前端功能时，自动用真实浏览器验证、捕获报错，并走 TDD 修复回环。
 
+> 简单说：原版让 agent 会「想清楚再写、按计划写、先测后写」；本 fork 再加一层「前端改完，自动开浏览器看它是不是真的能用」。
 
-## We're Hiring!
+---
 
-We're hiring someone to help out full time with Superpowers community and code work. 
-You can read about the job at https://primeradiant.com/jobs/superpowers-community-engineer/
-If this sounds like someone you know, definitely send them our way.
+## 这个 fork 多了什么
 
-## Quickstart
+在原版 14 个核心技能之外，新增：
 
-Give your agent Superpowers: [Claude Code](#claude-code), [Antigravity](#antigravity), [Codex App](#codex-app), [Codex CLI](#codex-cli), [Cursor](#cursor), [Factory Droid](#factory-droid), [Gemini CLI](#gemini-cli), [GitHub Copilot CLI](#github-copilot-cli), [Kimi Code](#kimi-code), [OpenCode](#opencode), [Pi](#pi).
+- **`browse/` 浏览器驱动（L1）** —— 移植自 gstack 并去除其私有依赖。一个常驻的 Playwright/Chromium 守护进程 + 瘦 CLI（`$B`），全程走 Bash + stdout（**不是 MCP**）。带可访问性快照 `@ref`、截图、console/network 捕获、未捕获异常捕获。
+- **`skills/browser-control`（L2）** —— 教 agent 怎么驱动浏览器（daemon 生命周期、`snapshot → @ref → click` 纪律、采证）。
+- **`skills/browser-verification`（L3）** —— 闭环验证技能：前端检测 → 取验收标准 → 驱动浏览器 → 失败走 `systematic-debugging` + TDD → 回环重验 → 交给 `verification-before-completion`。
+- **`verification-before-completion`** 已接线：前端改动在「宣称完成前」会被引导去做浏览器验证。
 
-## How it works
+两个关键默认行为：
 
-It starts from the moment you fire up your coding agent. As soon as it sees that you're building something, it *doesn't* just jump into trying to write code. Instead, it steps back and asks you what you're really trying to do. 
+1. **默认先用你已经打开的浏览器**（复用登录态），连不上才启动新浏览器。
+2. **只对前端项目触发**：自动三档检测（前端 / 非前端 / 不确定），后端 / CLI / 库项目会静默跳过。
 
-Once it's teased a spec out of the conversation, it shows it to you in chunks short enough to actually read and digest. 
+---
 
-After you've signed off on the design, your agent puts together an implementation plan that's clear enough for an enthusiastic junior engineer with poor taste, no judgement, no project context, and an aversion to testing to follow. It emphasizes true red/green TDD, YAGNI (You Aren't Gonna Need It), and DRY. 
+## 安装
 
-Next up, once you say "go", it launches a *subagent-driven-development* process, having agents work through each engineering task, inspecting and reviewing their work, and continuing forward. It's not uncommon for your agent to work autonomously for a couple hours at a time without deviating from the plan you put together.
+技能部分（方法论 + 浏览器验证技能）按 Claude Code 插件安装即可；**浏览器驱动**需要额外构建一次。
 
-There's a bunch more to it, but that's the core of the system. And because the skills trigger automatically, you don't need to do anything special. Your coding agent just has Superpowers.
+> ⚠️ **本 fork 没有发布到任何 Claude Code 市场**（既不在官方 `claude-plugins-official`，也不在 `obra/superpowers-marketplace`）。因此**不能**用 `/plugin install superpowers@claude-plugins-official` 这类命令安装。只能从**本地目录**或**这个 git fork** 安装，方式如下。
 
-## Commercial Services
+### 1. 作为 Claude Code 插件
 
-If you're using Superpowers in enterprise and could benefit from commercial support, additional tooling, or managed spending, please don't hesitate to drop us a line at sales@primeradiant.com.
+**方式 A · 本地目录（推荐，项目级、不污染全局）**
 
-## Installation
+在目标项目的 `.claude/settings.json` 里把本仓库当作本地 marketplace 注册并启用：
 
-Installation differs by harness. If you use more than one, install Superpowers separately for each one.
-
-### Claude Code
-
-Superpowers is available via the [official Claude plugin marketplace](https://claude.com/plugins/superpowers)
-
-#### Official Marketplace
-
-- Install the plugin from Anthropic's official marketplace:
-
-  ```bash
-  /plugin install superpowers@claude-plugins-official
-  ```
-
-#### Superpowers Marketplace
-
-The Superpowers marketplace provides Superpowers and some other related plugins for Claude Code.
-
-- Register the marketplace:
-
-  ```bash
-  /plugin marketplace add obra/superpowers-marketplace
-  ```
-
-- Install the plugin from this marketplace:
-
-  ```bash
-  /plugin install superpowers@superpowers-marketplace
-  ```
-
-### Antigravity
-
-Install Superpowers as a plugin from this repository:
-
-```bash
-agy plugin install https://github.com/obra/superpowers
+```json
+{
+  "extraKnownMarketplaces": {
+    "superpowers-local": {
+      "source": { "source": "local", "path": "D:/agent/skills/superpowers-local" }
+    }
+  },
+  "enabledPlugins": {
+    "superpowers@superpowers-local": true
+  }
+}
 ```
 
-Antigravity runs the plugin's session-start hook, so Superpowers is active from
-the first message. Reinstall with the same command to update.
+> - 路径用正斜杠（Windows 也是）。技能与 SessionStart 引导只在该项目生效。
+> - 这里 `superpowers-local` 是你在 settings 里**自取**的市场标识；`superpowers` 是插件名（来自 `.claude-plugin/plugin.json`）。本地目录源用的是你取的这个键名，所以 `superpowers@superpowers-local` 成立。
 
-### Codex App
-
-Superpowers is available via the [official Codex plugin marketplace](https://github.com/openai/plugins).
-
-- In the Codex app, click on Plugins in the sidebar.
-- You should see `Superpowers` in the Coding section.
-- Click the `+` next to Superpowers and follow the prompts.
-
-### Codex CLI
-
-Superpowers is available via the [official Codex plugin marketplace](https://github.com/openai/plugins).
-
-- Open the plugin search interface:
-
-  ```bash
-  /plugins
-  ```
-
-- Search for Superpowers:
-
-  ```bash
-  superpowers
-  ```
-
-- Select `Install Plugin`.
-
-### Cursor
-
-- In Cursor Agent chat, install from marketplace:
-
-  ```text
-  /add-plugin superpowers
-  ```
-
-- Or search for "superpowers" in the plugin marketplace.
-
-### Factory Droid
-
-- Register the marketplace:
-
-  ```bash
-  droid plugin marketplace add https://github.com/obra/superpowers
-  ```
-
-- Install the plugin:
-
-  ```bash
-  droid plugin install superpowers@superpowers
-  ```
-
-### Gemini CLI
-
-- Install the extension:
-
-  ```bash
-  gemini extensions install https://github.com/obra/superpowers
-  ```
-
-- Update later:
-
-  ```bash
-  gemini extensions update superpowers
-  ```
-
-### GitHub Copilot CLI
-
-- Register the marketplace:
-
-  ```bash
-  copilot plugin marketplace add obra/superpowers-marketplace
-  ```
-
-- Install the plugin:
-
-  ```bash
-  copilot plugin install superpowers@superpowers-marketplace
-  ```
-
-### Kimi Code
-
-Superpowers is available in Kimi Code's plugin marketplace.
-
-- Open Kimi Code's plugin manager:
-
-  ```text
-  /plugins
-  ```
-
-- Go to `Marketplace` > `Superpowers` and install it.
-
-- Or install directly from this repository:
-
-  ```text
-  /plugins install https://github.com/obra/superpowers
-  ```
-
-- Detailed docs: [docs/README.kimi.md](docs/README.kimi.md)
-
-### OpenCode
-
-OpenCode uses its own plugin install; install Superpowers separately even if you
-already use it in another harness.
-
-- Tell OpenCode:
-
-  ```
-  Fetch and follow instructions from https://raw.githubusercontent.com/obra/superpowers/refs/heads/main/.opencode/INSTALL.md
-  ```
-
-- Detailed docs: [docs/README.opencode.md](docs/README.opencode.md)
-
-### Pi
-
-Install Superpowers as a Pi package from this repository:
+**方式 B · 从 git fork 安装**
 
 ```bash
-pi install git:github.com/obra/superpowers
+/plugin marketplace add joeyer/superpowers-local
+/plugin install superpowers@superpowers-local
 ```
 
-For local development, run Pi with this checkout loaded as a temporary package:
+> 市场名 `superpowers-local` 来自仓库 `.claude-plugin/marketplace.json` 的 `name` 字段；插件名 `superpowers` 来自 `plugin.json`。
+
+只要 SessionStart 引导加载了，技能就会按需自动触发，平时不用手动调。
+
+### 2. 构建浏览器驱动（用到浏览器验证时）
+
+在仓库根目录跑一次：
 
 ```bash
-pi -e /path/to/superpowers
+./setup
 ```
 
-The Pi package loads the Superpowers skills and a small extension that injects the `using-superpowers` bootstrap at session startup and again after compaction. Pi has native skills, so no compatibility `Skill` tool is required. Subagent and task-list tools remain optional Pi companion packages.
+它会：`bun install` → 构建 Windows 用的 Node 守护进程 bundle（`browse/dist/server-node.mjs`）→ 安装 Chromium。
 
-## The Basic Workflow
+> `browse/dist/` 是**构建产物**，已被 gitignore；克隆后跑 `./setup`（或 `bun run build:browse`）即可重新生成。源是 `browse/src/` + 构建脚本。
 
-1. **brainstorming** - Activates before writing code. Refines rough ideas through questions, explores alternatives, presents design in sections for validation. Saves design document.
+### 运行要求（仅浏览器验证需要）
 
-2. **using-git-worktrees** - Activates after design approval. Creates isolated workspace on new branch, runs project setup, verifies clean test baseline.
+- [Bun](https://bun.sh)、Node
+- Chromium（`./setup` 安装），**或**系统 Chrome / Edge（用 `SUPERPOWERS_CHROMIUM_PATH` 指过去，免下载）
 
-3. **writing-plans** - Activates with approved design. Breaks work into bite-sized tasks (2-5 minutes each). Every task has exact file paths, complete code, verification steps.
+---
 
-4. **subagent-driven-development** or **executing-plans** - Activates with plan. Dispatches fresh subagent per task with two-stage review (spec compliance, then code quality), or executes in batches with human checkpoints.
+## 浏览器验证：怎么用
 
-5. **test-driven-development** - Activates during implementation. Enforces RED-GREEN-REFACTOR: write failing test, watch it fail, write minimal code, watch it pass, commit. Deletes code written before tests.
+通常你**什么都不用做**——开发前端功能、临到「说它好了」时，`browser-verification` 会自动介入。它的流程：
 
-6. **requesting-code-review** - Activates between tasks. Reviews against plan, reports issues by severity. Critical issues block progress.
+```
+前端三档检测
+  ├─ 非前端 → 静默跳过（交回 CLI 验证）
+  ├─ 不确定 → 问你
+  └─ 前端 → 解析 URL/dev server → 取验收标准（有 spec 用 spec，无则自发现+问）
+            → 驱动浏览器逐条验 + 采证（截图/console/network）
+            → 有失败：systematic-debugging + TDD（先写复现测试）→ 修 → 回环重验
+            → 全过 + console 干净 → 交给 verification-before-completion
+```
 
-7. **finishing-a-development-branch** - Activates when tasks complete. Verifies tests, presents options (merge/PR/keep/discard), cleans up worktree.
+### 让它用你「已经登录好」的浏览器
 
-**The agent checks for relevant skills before any task.** Mandatory workflows, not suggestions.
+驱动**默认**会先找一个开着调试端口的浏览器并连上去，复用其登录态：
 
-## What's Inside
+```bash
+# 你这样启动一次浏览器（已开的标签、cookie、登录态都会被复用）
+chrome --remote-debugging-port=9222 --user-data-dir=<你的 profile>
+```
 
-### Skills Library
+连上后它会**接管你已开的标签**（`$B tabs` / `$B tab <id>` 可列/切），但会**另开一个自己的工作标签**，不会把你正在看的页面冲掉；结束时只**断开、不关你的浏览器**。
 
-**Testing**
-- **test-driven-development** - RED-GREEN-REFACTOR cycle (includes testing anti-patterns reference)
+### 环境变量开关
 
-**Debugging**
-- **systematic-debugging** - 4-phase root cause process (includes root-cause-tracing, defense-in-depth, condition-based-waiting techniques)
-- **verification-before-completion** - Ensure it's actually fixed
+| 变量 | 作用 |
+|---|---|
+| `SUPERPOWERS_CHROMIUM_PATH` | 指向系统 Chrome/Edge（启动模式下用它，免下载 Chromium） |
+| `SUPERPOWERS_CDP_ENDPOINT` | 显式指定要连接的浏览器端点（如 `http://localhost:9222`） |
+| `SUPERPOWERS_CDP_PORTS` | 自动探测的端口（默认 `9222`，可逗号分隔多个） |
+| `SUPERPOWERS_NO_CDP=1` | 跳过「连已有浏览器」，强制启动新浏览器 |
 
-**Collaboration** 
-- **brainstorming** - Socratic design refinement
-- **writing-plans** - Detailed implementation plans
-- **executing-plans** - Batch execution with checkpoints
-- **dispatching-parallel-agents** - Concurrent subagent workflows
-- **requesting-code-review** - Pre-review checklist
-- **receiving-code-review** - Responding to feedback
-- **using-git-worktrees** - Parallel development branches
-- **finishing-a-development-branch** - Merge/PR decision workflow
-- **subagent-driven-development** - Fast iteration with two-stage review (spec compliance, then code quality)
+### 直接手动驱动浏览器
 
-**Meta**
-- **writing-skills** - Create new skills following best practices (includes testing methodology)
-- **using-superpowers** - Introduction to the skills system
+```bash
+B="bun run browse/src/cli.ts"
+$B goto https://example.com   # 首次自动起 daemon
+$B snapshot                   # 可访问性树 + @e 引用
+$B click @e3
+$B console --errors           # 含未捕获异常
+$B screenshot out.png
+$B stop                       # 启动模式：关浏览器；连接模式：仅断开
+```
 
-## Philosophy
+完整命令见 `skills/browser-control/references/browser-commands.md`。
 
-- **Test-Driven Development** - Write tests first, always
-- **Systematic over ad-hoc** - Process over guessing
-- **Complexity reduction** - Simplicity as primary goal
-- **Evidence over claims** - Verify before declaring success
+---
 
-Read [the original release announcement](https://blog.fsck.com/2025/10/09/superpowers/).
+## 基本工作流
 
-## Contributing
+```
+brainstorming → using-git-worktrees → writing-plans
+  → subagent-driven-development / executing-plans → test-driven-development
+  → browser-verification（仅前端）→ verification-before-completion
+  → requesting-code-review → finishing-a-development-branch
+```
 
-The general contribution process for Superpowers is below. Keep in mind that we don't generally accept contributions of new skills and that any updates to skills must work across all of the coding agents we support.
+技能在每一步前自动检查并触发——是强制的流程，不是建议。
 
-1. Fork the repository
-2. Switch to the 'dev' branch
-3. Create a branch for your work
-4. Follow the `writing-skills` skill for creating and testing new and modified skills
-5. Submit a PR, being sure to fill in the pull request template.
+---
 
-Skill-behavior tests use the drill eval harness from [superpowers-evals](https://github.com/prime-radiant-inc/superpowers-evals/), cloned into `evals/` — see `evals/README.md` for setup. Plugin-infrastructure tests live at `tests/` and run via the relevant `run-*.sh` or `npm test`.
+## 技能清单
 
-See `skills/writing-skills/SKILL.md` for the complete guide.
+**核心方法论（继承自原版）**
+- 测试：`test-driven-development`
+- 调试：`systematic-debugging`、`verification-before-completion`
+- 协作：`brainstorming`、`writing-plans`、`executing-plans`、`subagent-driven-development`、`dispatching-parallel-agents`、`requesting-code-review`、`receiving-code-review`、`using-git-worktrees`、`finishing-a-development-branch`
+- 元：`writing-skills`、`using-superpowers`
 
-## Updating
+**本 fork 新增**
+- `browser-control` —— 驱动真实浏览器（引擎层）
+- `browser-verification` —— 前端改动的浏览器自闭环验证
 
-Superpowers updates are somewhat coding-agent dependent, but are often automatic.
+---
 
-## License
+## 开发与测试
 
-MIT License - see LICENSE file for details
+```bash
+./setup                 # 安装依赖 + 构建驱动 + 装 Chromium
+bun run test:browse     # 驱动测试（Windows 上会跳过进程内浏览器测试，见下）
+bun run build:browse    # 仅重建 Node 守护进程 bundle
+```
 
-## Visual companion telemetry
+平台说明：
 
-Because skills and plugins don't provide any feedback to creators, we have no idea how many of you are using Superpowers. By default, the Prime Radiant logo on brainstorming's optional visual companion feature is loaded from our website. It includes the version of Superpowers in use. It does not include any details about your project, prompt, or coding agent. We don't see your clicks or anything about what you're building. This helps us have a rough idea of how many folks are using Superpowers and which version of Superpowers they're using. It's 100% optional. To disable this, set the environment variable `SUPERPOWERS_DISABLE_TELEMETRY` to any true value. Superpowers also honors Claude Code's `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` opt-outs.
+- **macOS / Linux**：守护进程直接用 bun 从 `browse/src` 跑，不需要 `browse/dist/`。
+- **Windows**：bun 无法在进程内驱动 Playwright（`oven-sh/bun#4253`），所以守护进程以 Node bundle（`browse/dist/server-node.mjs`）方式运行；进程内浏览器测试在 Windows 上会跳过，跨平台的端到端用例是 `smoke-e2e.test.ts`。
 
-## Community
+---
 
-Superpowers is built by [Jesse Vincent](https://blog.fsck.com) and the rest of the folks at [Prime Radiant](https://primeradiant.com).
+## 致谢与许可
 
-- **Discord**: [Join us](https://discord.gg/35wsABTejz) for community support, questions, and sharing what you're building with Superpowers
-- **Issues**: https://github.com/obra/superpowers/issues
-- **Release announcements**: [Sign up](https://primeradiant.com/superpowers/) to get notified about new versions
+- 上游：[Superpowers](https://github.com/obra/superpowers)，由 [Jesse Vincent](https://blog.fsck.com) 与 [Prime Radiant](https://primeradiant.com) 构建。
+- 浏览器驱动移植自 [gstack](https://github.com/garrytan/gstack) 的 `browse`，已去除其私有依赖。
+- 许可：MIT（见 `LICENSE`）。
+
+> 遥测：原版在 brainstorming 的可视化伴随功能里会加载一个带版本号的 logo。设环境变量 `SUPERPOWERS_DISABLE_TELEMETRY` 为任意真值可关闭（也遵循 Claude Code 的 `DISABLE_TELEMETRY`）。

@@ -1,6 +1,6 @@
 {
-  "name": "superpowers-dev",
-  "description": "Development marketplace for Superpowers core skills library",
+  "name": "superpowers-local",
+  "description": "Local marketplace for the Superpowers fork (core skills + browser verification)",
   "owner": {
     "name": "Jesse Vincent",
     "email": "jesse@fsck.com"

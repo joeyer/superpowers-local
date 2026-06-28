@@ -37,6 +37,11 @@ BEFORE claiming any status or expressing satisfaction:
 Skip any step = lying, not verifying
 ```
 
+**For UI / frontend changes, a passing command is not enough** — you have to see it
+work in a real browser. Before claiming a frontend change is done, use
+`browser-verification` (it detects non-frontend projects and skips, so it's safe to
+reach for whenever a change could affect what a user sees).
+
 ## Common Failures
 
 | Claim | Requires | Not Sufficient |

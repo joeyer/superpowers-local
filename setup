@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$DIR"
+bun install
+
+# Windows daemon runs as a Node bundle — Bun can't drive Playwright Chromium
+# in-process on Windows (oven-sh/bun#4253). Build it on every platform; it's
+# only required on Windows but harmless elsewhere.
+bash browse/scripts/build-node-server.sh
+
+# Try to install Playwright's Chromium. If the download is blocked (some
+# networks throttle the CDN), fall back to a system Chrome/Edge via
+# SUPERPOWERS_CHROMIUM_PATH (the driver supports it in headless + headed).
+if ! bunx playwright install chromium; then
+  echo "WARNING: Chromium download failed. Set SUPERPOWERS_CHROMIUM_PATH to a"
+  echo "system Chrome/Edge, e.g.:"
+  echo '  export SUPERPOWERS_CHROMIUM_PATH="/c/Program Files/Google/Chrome/Application/chrome.exe"'
+fi
+
+echo "Verifying driver..."
+bun run browse/src/cli.ts status || true
+echo "superpowers-browser ready. Add $DIR/bin to PATH and use: browse goto <url>"
